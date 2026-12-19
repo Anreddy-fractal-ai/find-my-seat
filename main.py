@@ -14,6 +14,15 @@ from database import get_db
 from schemas import UserRegister, UserResponse
 
 import crud
+from fastapi import Request
+
+from schemas import UserLogin
+from auth import (
+    verify_password,
+    get_current_user,
+    require_normal_user,
+    require_admin,
+)
 
 # --------------------------------------------------
 # 1. Load environment variables
@@ -171,3 +180,86 @@ def register_user(
             status_code=500,
             detail="A database error occurred"
         )
+
+
+# --------------------------------------------------
+# User login
+# --------------------------------------------------
+
+@app.post(
+    "/login",
+    tags=["Authentication"],
+    summary="Login using email and password"
+)
+def login_user(
+    credentials: UserLogin,
+    request: Request,
+    db: Session = Depends(get_db)
+):
+
+    user = crud.get_user_by_email(
+        db,
+        credentials.email
+    )
+
+    if not user or not verify_password(
+        credentials.password,
+        user.password
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid email or password"
+        )
+
+    if not user.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail="Account is inactive"
+        )
+
+    # Remove any existing session before login.
+    request.session.clear()
+
+    request.session["user_id"] = user.id
+    request.session["role"] = user.role
+
+    return {
+        "message": "Login successful",
+        "user_id": user.id,
+        "role": user.role
+    }
+# --------------------------------------------------
+# User logout
+# --------------------------------------------------
+
+@app.post(
+    "/logout",
+    tags=["Authentication"],
+    summary="Logout and clear session"
+)
+def logout_user(
+    request: Request
+):
+
+    request.session.clear()
+
+    return {
+        "message": "Logout successful"
+    }
+
+
+# --------------------------------------------------
+# Protected authentication test endpoint
+# --------------------------------------------------
+
+@app.get(
+    "/me",
+    response_model=UserResponse,
+    tags=["Authentication"],
+    summary="Get currently logged-in user"
+)
+def get_my_profile(
+    current_user: models.User = Depends(get_current_user)
+):
+
+    return current_user
