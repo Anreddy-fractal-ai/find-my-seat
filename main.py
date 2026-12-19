@@ -1,22 +1,52 @@
 import os
+from typing import List
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+
+from fastapi import (
+    FastAPI,
+    Depends,
+    HTTPException,
+    Request,
+    status,
+)
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from database import Base, engine
-import models
-from fastapi import Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
-from database import get_db
-from schemas import UserRegister, UserResponse
+from database import Base, engine, get_db
+from ticket_service import TicketService, get_ticket_service
+from logging_config import logger
 
+from cache import (
+    get_cached_tickets,
+    set_cached_tickets,
+    invalidate_ticket_cache,
+)
+
+import models
 import crud
-from fastapi import Request
 
-from schemas import UserLogin
+from schemas import (
+    UserRegister,
+    UserLogin,
+    UserResponse,
+    TicketCreate,
+    TicketUpdate,
+    TicketPatch,
+    TicketResponse,
+    UserDashboardResponse,
+    AdminDashboardResponse,
+    AdminTicketResponse,
+    AdminTicketPatch,
+)
+
 from auth import (
     verify_password,
     get_current_user,
@@ -24,18 +54,10 @@ from auth import (
     require_admin,
 )
 
-from typing import List
 
-from schemas import (
-    TicketCreate,
-    TicketUpdate,
-    TicketPatch,
-    TicketResponse,
-)
-
-# --------------------------------------------------
-# 1. Load environment variables
-# --------------------------------------------------
+# ==================================================
+# 1. ENVIRONMENT CONFIGURATION
+# ==================================================
 
 load_dotenv()
 
@@ -50,19 +72,16 @@ if (
     )
 
 
-# --------------------------------------------------
-# 2. Create FastAPI application
-# --------------------------------------------------
+# ==================================================
+# 2. FASTAPI APPLICATION
+# ==================================================
 
 app = FastAPI(
     title="Online Support Ticket Management System",
     description=(
-        "A REST API developed using FastAPI, SQLite, "
-        "SQLAlchemy and Pydantic. "
-        "The system supports user registration, "
-        "session-based authentication, role-based authorization, "
-        "support ticket management, dashboards, logging, "
-        "caching and automated testing."
+        "FastAPI REST API for support ticket management "
+        "with session authentication, authorization, "
+        "logging, caching and automated testing."
     ),
     version="1.0.0",
     docs_url="/docs",
@@ -71,9 +90,9 @@ app = FastAPI(
 )
 
 
-# --------------------------------------------------
-# 3. Configure session middleware
-# --------------------------------------------------
+# ==================================================
+# 3. SESSION MIDDLEWARE
+# ==================================================
 
 app.add_middleware(
     SessionMiddleware,
@@ -85,67 +104,162 @@ app.add_middleware(
 )
 
 
-# --------------------------------------------------
-# 4. Create database tables
-# --------------------------------------------------
+# ==================================================
+# 4. EXCEPTION HANDLERS
+# ==================================================
 
-# Importing models registers both SQLAlchemy tables.
-# create_all creates missing tables without deleting data.
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(
+    request: Request,
+    exc: RequestValidationError
+):
+    logger.warning(
+        "Validation failure | method=%s | path=%s",
+        request.method,
+        request.url.path
+    )
 
-Base.metadata.create_all(bind=engine)
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": jsonable_encoder(
+                exc.errors(),
+                exclude={"input"}
+            )
+        }
+    )
 
 
-# --------------------------------------------------
-# 5. Home endpoint
-# --------------------------------------------------
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(
+    request: Request,
+    exc: StarletteHTTPException
+):
+    if exc.status_code == 401:
+        logger.warning(
+            "Unauthorized access | method=%s | path=%s",
+            request.method,
+            request.url.path
+        )
 
-@app.get(
-    "/",
-    tags=["Application"],
-    summary="Application Home",
-)
+    elif exc.status_code == 403:
+        logger.warning(
+            "Forbidden access | method=%s | path=%s",
+            request.method,
+            request.url.path
+        )
+
+    elif exc.status_code == 404:
+        logger.warning(
+            "Resource not found | method=%s | path=%s",
+            request.method,
+            request.url.path
+        )
+
+    else:
+        logger.warning(
+            "HTTP error | status=%s | method=%s | path=%s",
+            exc.status_code,
+            request.method,
+            request.url.path
+        )
+
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail},
+        headers=getattr(exc, "headers", None)
+    )
+
+
+@app.exception_handler(SQLAlchemyError)
+async def database_exception_handler(
+    request: Request,
+    exc: SQLAlchemyError
+):
+    logger.error(
+        "Database operation failed | method=%s | path=%s",
+        request.method,
+        request.url.path
+    )
+
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "A database error occurred"}
+    )
+
+
+@app.exception_handler(Exception)
+async def unexpected_exception_handler(
+    request: Request,
+    exc: Exception
+):
+    logger.error(
+        "Unexpected application exception | method=%s | path=%s",
+        request.method,
+        request.url.path
+    )
+
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "An unexpected error occurred"}
+    )
+
+
+# ==================================================
+# 5. DATABASE INITIALIZATION
+# ==================================================
+
+@app.on_event("startup")
+def initialize_database():
+    if os.getenv("APP_ENV") == "testing":
+        logger.info(
+            "Testing environment detected: "
+            "application database initialization skipped"
+        )
+        return
+
+    Base.metadata.create_all(bind=engine)
+
+    logger.info(
+        "Application database initialized successfully"
+    )
+
+
+# ==================================================
+# 6. APPLICATION ENDPOINTS
+# ==================================================
+
+@app.get("/", tags=["Application"])
 def home():
-
     return {
         "message": "Welcome to Online Support Ticket Management System",
         "status": "running",
-        "version": "1.0.0",
+        "version": "1.0.0"
     }
 
 
-# --------------------------------------------------
-# 6. Health check endpoint
-# --------------------------------------------------
-
-@app.get(
-    "/health",
-    tags=["Application"],
-    summary="Application Health Check",
-)
+@app.get("/health", tags=["Application"])
 def health_check():
-
     return {
         "status": "healthy",
-        "application": "Online Support Ticket Management System",
+        "application": "Online Support Ticket Management System"
     }
 
-# --------------------------------------------------
-# User registration
-# --------------------------------------------------
+
+# ==================================================
+# 7. USER REGISTRATION
+# ==================================================
 
 @app.post(
     "/register",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
-    tags=["Authentication"],
-    summary="Register a new user"
+    tags=["Authentication"]
 )
 def register_user(
     user: UserRegister,
     db: Session = Depends(get_db)
 ):
-
-    # bcrypt supports a maximum of 72 password bytes.
     if len(user.password.encode("utf-8")) > 72:
         raise HTTPException(
             status_code=422,
@@ -159,14 +273,19 @@ def register_user(
         )
 
         if existing_user:
+            logger.warning(
+                "Registration failed | duplicate email"
+            )
             raise HTTPException(
                 status_code=409,
                 detail="Email already registered"
             )
 
-        new_user = crud.create_user(
-            db,
-            user
+        new_user = crud.create_user(db, user)
+
+        logger.info(
+            "Registration successful | user_id=%s",
+            new_user.id
         )
 
         return new_user
@@ -177,6 +296,10 @@ def register_user(
     except IntegrityError:
         db.rollback()
 
+        logger.warning(
+            "Registration conflict | duplicate email"
+        )
+
         raise HTTPException(
             status_code=409,
             detail="Email already registered"
@@ -185,27 +308,26 @@ def register_user(
     except SQLAlchemyError:
         db.rollback()
 
+        logger.exception(
+            "Database failure during registration"
+        )
+
         raise HTTPException(
             status_code=500,
             detail="A database error occurred"
         )
 
 
-# --------------------------------------------------
-# User login
-# --------------------------------------------------
+# ==================================================
+# 8. USER LOGIN
+# ==================================================
 
-@app.post(
-    "/login",
-    tags=["Authentication"],
-    summary="Login using email and password"
-)
+@app.post("/login", tags=["Authentication"])
 def login_user(
     credentials: UserLogin,
     request: Request,
     db: Session = Depends(get_db)
 ):
-
     user = crud.get_user_by_email(
         db,
         credentials.email
@@ -215,76 +337,208 @@ def login_user(
         credentials.password,
         user.password
     ):
+        logger.warning(
+            "Login failed | invalid credentials"
+        )
+
         raise HTTPException(
             status_code=401,
             detail="Invalid email or password"
         )
 
     if not user.is_active:
+        logger.warning(
+            "Login failed | inactive account | user_id=%s",
+            user.id
+        )
+
         raise HTTPException(
             status_code=403,
             detail="Account is inactive"
         )
 
-    # Remove any existing session before login.
     request.session.clear()
-
     request.session["user_id"] = user.id
     request.session["role"] = user.role
+
+    logger.info(
+        "Login successful | user_id=%s | role=%s",
+        user.id,
+        user.role
+    )
 
     return {
         "message": "Login successful",
         "user_id": user.id,
         "role": user.role
     }
-# --------------------------------------------------
-# User logout
-# --------------------------------------------------
 
-@app.post(
-    "/logout",
-    tags=["Authentication"],
-    summary="Logout and clear session"
-)
-def logout_user(
-    request: Request
-):
+
+# ==================================================
+# 9. LOGOUT
+# ==================================================
+
+@app.post("/logout", tags=["Authentication"])
+def logout_user(request: Request):
+    user_id = request.session.get("user_id")
 
     request.session.clear()
 
-    return {
-        "message": "Logout successful"
-    }
+    logger.info(
+        "Logout successful | user_id=%s",
+        user_id
+    )
+
+    return {"message": "Logout successful"}
 
 
-# --------------------------------------------------
-# Protected authentication test endpoint
-# --------------------------------------------------
+# ==================================================
+# 10. CURRENT USER PROFILE
+# ==================================================
 
 @app.get(
     "/me",
     response_model=UserResponse,
-    tags=["Authentication"],
-    summary="Get currently logged-in user"
+    tags=["Authentication"]
 )
 def get_my_profile(
     current_user: models.User = Depends(get_current_user)
 ):
+    logger.info(
+        "Profile retrieved | user_id=%s",
+        current_user.id
+    )
 
     return current_user
 
 
-# --------------------------------------------------
-# Ticket ownership verification
-# --------------------------------------------------
+# ==================================================
+# 11. TICKET OWNERSHIP VALIDATION
+# ==================================================
 
 def get_accessible_ticket(
     db: Session,
     ticket_id: int,
     current_user: models.User
 ):
+    ticket = crud.get_ticket_by_id(db, ticket_id)
 
-    ticket = crud.get_ticket_by_id(
+    if ticket is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Ticket not found"
+        )
+
+    if (
+        current_user.role != "admin"
+        and ticket.user_id != current_user.id
+    ):
+        raise HTTPException(
+            status_code=404,
+            detail="Ticket not found"
+        )
+
+    return ticket
+
+
+# ==================================================
+# 12. CREATE TICKET
+# ==================================================
+
+@app.post(
+    "/tickets",
+    response_model=TicketResponse,
+    status_code=201,
+    tags=["Support Tickets"]
+)
+def create_support_ticket(
+    ticket: TicketCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_normal_user),
+    ticket_service: TicketService = Depends(get_ticket_service)
+):
+    new_ticket = ticket_service.create_ticket(
+        db,
+        ticket,
+        current_user.id
+    )
+
+    invalidate_ticket_cache(current_user.id)
+
+    logger.info(
+        "Ticket created | ticket_id=%s | user_id=%s",
+        new_ticket.id,
+        current_user.id
+    )
+
+    return new_ticket
+
+
+# ==================================================
+# 13. RETRIEVE TICKETS WITH CACHING
+# ==================================================
+
+@app.get(
+    "/tickets",
+    response_model=List[TicketResponse],
+    tags=["Support Tickets"],
+    summary="Retrieve tickets belonging to logged-in user"
+)
+def list_support_tickets(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    cached_tickets = get_cached_tickets(current_user.id)
+
+    if cached_tickets is not None:
+        logger.info(
+            "Tickets retrieved from cache | user_id=%s",
+            current_user.id
+        )
+        return cached_tickets
+
+    tickets = crud.get_user_tickets(
+        db,
+        current_user.id
+    )
+
+    ticket_data = [
+        TicketResponse.model_validate(ticket).model_dump(
+            mode="json"
+        )
+        for ticket in tickets
+    ]
+
+    set_cached_tickets(
+        current_user.id,
+        ticket_data
+    )
+
+    logger.info(
+        "Tickets retrieved from database | user_id=%s",
+        current_user.id
+    )
+
+    return ticket_data
+
+
+# ==================================================
+# 14. RETRIEVE INDIVIDUAL TICKET
+# ==================================================
+
+@app.get(
+    "/tickets/{ticket_id}",
+    response_model=TicketResponse,
+    tags=["Support Tickets"],
+    summary="Retrieve an individual ticket"
+)
+def get_support_ticket(
+    ticket_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+    ticket_service: TicketService = Depends(get_ticket_service)
+):
+    ticket = ticket_service.get_ticket(
         db,
         ticket_id
     )
@@ -304,65 +558,23 @@ def get_accessible_ticket(
             detail="Ticket not found"
         )
 
+    logger.info(
+        "Ticket retrieved | ticket_id=%s | user_id=%s",
+        ticket_id,
+        current_user.id
+    )
+
     return ticket
 
-@app.post(
-    "/tickets",
-    response_model=TicketResponse,
-    status_code=status.HTTP_201_CREATED,
-    tags=["Support Tickets"],
-    summary="Create a support ticket"
-)
-def create_support_ticket(
-    ticket: TicketCreate,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(require_normal_user)
-):
 
-    return crud.create_ticket(
-        db,
-        ticket,
-        current_user.id
-    )
+# ==================================================
+# 15. UPDATE TICKET USING PUT
+# ==================================================
 
-@app.get(
-    "/tickets",
-    response_model=List[TicketResponse],
-    tags=["Support Tickets"],
-    summary="Retrieve personal support tickets"
-)
-def list_support_tickets(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
-):
-
-    return crud.get_user_tickets(
-        db,
-        current_user.id
-    )
-
-@app.get(
-    "/tickets/{ticket_id}",
-    response_model=TicketResponse,
-    tags=["Support Tickets"],
-    summary="Retrieve an individual ticket"
-)
-def get_support_ticket(
-    ticket_id: int,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
-):
-
-    return get_accessible_ticket(
-        db,
-        ticket_id,
-        current_user
-    )
 @app.put(
     "/tickets/{ticket_id}",
     response_model=TicketResponse,
-    tags=["Support Tickets"],
-    summary="Update an entire ticket"
+    tags=["Support Tickets"]
 )
 def put_support_ticket(
     ticket_id: int,
@@ -370,23 +582,37 @@ def put_support_ticket(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
-
     ticket = get_accessible_ticket(
         db,
         ticket_id,
         current_user
     )
 
-    return crud.update_ticket(
+    updated_ticket = crud.update_ticket(
         db,
         ticket,
         ticket_data.model_dump()
     )
+
+    invalidate_ticket_cache(ticket.user_id)
+
+    logger.info(
+        "Ticket PUT update successful | ticket_id=%s | user_id=%s",
+        ticket_id,
+        current_user.id
+    )
+
+    return updated_ticket
+
+
+# ==================================================
+# 16. UPDATE TICKET USING PATCH
+# ==================================================
+
 @app.patch(
     "/tickets/{ticket_id}",
     response_model=TicketResponse,
-    tags=["Support Tickets"],
-    summary="Partially update a ticket"
+    tags=["Support Tickets"]
 )
 def patch_support_ticket(
     ticket_id: int,
@@ -394,7 +620,6 @@ def patch_support_ticket(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
-
     ticket = get_accessible_ticket(
         db,
         ticket_id,
@@ -405,64 +630,310 @@ def patch_support_ticket(
         exclude_unset=True
     )
 
-    return crud.update_ticket(
+    updated_ticket = crud.update_ticket(
         db,
         ticket,
         update_data
     )
 
+    invalidate_ticket_cache(ticket.user_id)
+
+    logger.info(
+        "Ticket PATCH update successful | ticket_id=%s | user_id=%s",
+        ticket_id,
+        current_user.id
+    )
+
+    return updated_ticket
+
+
+# ==================================================
+# 17. DELETE TICKET
+# ==================================================
+
 @app.delete(
     "/tickets/{ticket_id}",
-    status_code=status.HTTP_200_OK,
-    tags=["Support Tickets"],
-    summary="Delete a support ticket"
+    tags=["Support Tickets"]
 )
 def delete_support_ticket(
     ticket_id: int,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
-
     ticket = get_accessible_ticket(
         db,
         ticket_id,
         current_user
     )
 
-    crud.delete_ticket(
-        db,
-        ticket
+    owner_id = ticket.user_id
+
+    crud.delete_ticket(db, ticket)
+
+    invalidate_ticket_cache(owner_id)
+
+    logger.info(
+        "Ticket deleted | ticket_id=%s | user_id=%s",
+        ticket_id,
+        current_user.id
+    )
+
+    return {"message": "Ticket deleted successfully"}
+
+
+# ==================================================
+# 18. USER DASHBOARD
+# ==================================================
+
+@app.get(
+    "/dashboard",
+    response_model=UserDashboardResponse,
+    tags=["User Dashboard"]
+)
+def user_dashboard(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_normal_user)
+):
+    tickets = (
+        db.query(models.SupportTicket)
+        .filter(
+            models.SupportTicket.user_id == current_user.id
+        )
+        .order_by(models.SupportTicket.created_at.desc())
+        .all()
+    )
+
+    logger.info(
+        "User dashboard accessed | user_id=%s",
+        current_user.id
     )
 
     return {
-        "message": "Ticket deleted successfully"
+        "user_id": current_user.id,
+        "user_name": current_user.name,
+        "total_tickets": len(tickets),
+        "open_tickets": sum(t.status == "Open" for t in tickets),
+        "in_progress_tickets": sum(
+            t.status == "In Progress" for t in tickets
+        ),
+        "resolved_tickets": sum(
+            t.status == "Resolved" for t in tickets
+        ),
+        "recent_tickets": tickets[:5]
     }
 
-@app.delete(
-    "/tickets/{ticket_id}",
-    status_code=status.HTTP_200_OK,
-    tags=["Support Tickets"],
-    summary="Delete a support ticket"
+
+# ==================================================
+# 19. ADMIN DASHBOARD
+# ==================================================
+
+@app.get(
+    "/admin/dashboard",
+    response_model=AdminDashboardResponse,
+    tags=["Administrator"]
 )
-def delete_support_ticket(
+def admin_dashboard(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin)
+):
+    total_users = db.query(models.User).count()
+    tickets = db.query(models.SupportTicket).all()
+
+    logger.info(
+        "Admin dashboard accessed | admin_id=%s",
+        current_user.id
+    )
+
+    return {
+        "total_users": total_users,
+        "total_tickets": len(tickets),
+        "open_tickets": sum(t.status == "Open" for t in tickets),
+        "in_progress_tickets": sum(
+            t.status == "In Progress" for t in tickets
+        ),
+        "resolved_tickets": sum(
+            t.status == "Resolved" for t in tickets
+        ),
+        "closed_tickets": sum(
+            t.status == "Closed" for t in tickets
+        )
+    }
+
+
+# ==================================================
+# 20. ADMIN VIEW USERS
+# ==================================================
+
+@app.get(
+    "/admin/users",
+    response_model=List[UserResponse],
+    tags=["Administrator"]
+)
+def admin_view_users(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin)
+):
+    users = (
+        db.query(models.User)
+        .order_by(models.User.id)
+        .all()
+    )
+
+    logger.info(
+        "Admin retrieved users | admin_id=%s",
+        current_user.id
+    )
+
+    return users
+
+
+# ==================================================
+# 21. ADMIN VIEW ALL TICKETS
+# ==================================================
+
+@app.get(
+    "/admin/tickets",
+    response_model=List[AdminTicketResponse],
+    tags=["Administrator"]
+)
+def admin_view_tickets(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin)
+):
+    tickets = (
+        db.query(models.SupportTicket)
+        .options(
+            joinedload(models.SupportTicket.user)
+        )
+        .order_by(models.SupportTicket.id.desc())
+        .all()
+    )
+
+    logger.info(
+        "Admin retrieved all tickets | admin_id=%s",
+        current_user.id
+    )
+
+    return tickets
+
+
+# ==================================================
+# 22. ADMIN VIEW INDIVIDUAL TICKET
+# ==================================================
+
+@app.get(
+    "/admin/tickets/{ticket_id}",
+    response_model=AdminTicketResponse,
+    tags=["Administrator"]
+)
+def admin_view_ticket(
     ticket_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(require_admin)
 ):
-
-    ticket = get_accessible_ticket(
+    ticket = crud.get_ticket_by_id(
         db,
-        ticket_id,
-        current_user
+        ticket_id
     )
 
-    crud.delete_ticket(
+    if not ticket:
+        raise HTTPException(
+            status_code=404,
+            detail="Ticket not found"
+        )
+
+    logger.info(
+        "Admin retrieved ticket | admin_id=%s | ticket_id=%s",
+        current_user.id,
+        ticket_id
+    )
+
+    return ticket
+
+
+# ==================================================
+# 23. ADMIN UPDATE TICKET
+# ==================================================
+
+@app.patch(
+    "/admin/tickets/{ticket_id}",
+    response_model=AdminTicketResponse,
+    tags=["Administrator"]
+)
+def admin_update_ticket(
+    ticket_id: int,
+    ticket_data: AdminTicketPatch,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin)
+):
+    ticket = crud.get_ticket_by_id(
         db,
-        ticket
+        ticket_id
+    )
+
+    if not ticket:
+        raise HTTPException(
+            status_code=404,
+            detail="Ticket not found"
+        )
+
+    update_data = ticket_data.model_dump(
+        exclude_unset=True
+    )
+
+    updated_ticket = crud.update_ticket(
+        db,
+        ticket,
+        update_data
+    )
+
+    invalidate_ticket_cache(ticket.user_id)
+
+    logger.info(
+        "Administrator updated ticket | admin_id=%s | ticket_id=%s",
+        current_user.id,
+        ticket_id
+    )
+
+    return updated_ticket
+
+
+# ==================================================
+# 24. ADMIN DELETE TICKET
+# ==================================================
+
+@app.delete(
+    "/admin/tickets/{ticket_id}",
+    tags=["Administrator"]
+)
+def admin_delete_ticket(
+    ticket_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin)
+):
+    ticket = crud.get_ticket_by_id(
+        db,
+        ticket_id
+    )
+
+    if not ticket:
+        raise HTTPException(
+            status_code=404,
+            detail="Ticket not found"
+        )
+
+    owner_id = ticket.user_id
+
+    crud.delete_ticket(db, ticket)
+
+    invalidate_ticket_cache(owner_id)
+
+    logger.info(
+        "Administrator deleted ticket | admin_id=%s | ticket_id=%s",
+        current_user.id,
+        ticket_id
     )
 
     return {
-        "message": "Ticket deleted successfully"
+        "message": "Ticket deleted successfully by administrator"
     }
-
-
