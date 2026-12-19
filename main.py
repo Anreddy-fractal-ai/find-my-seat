@@ -6,7 +6,14 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from database import Base, engine
 import models
+from fastapi import Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Session
 
+from database import get_db
+from schemas import UserRegister, UserResponse
+
+import crud
 
 # --------------------------------------------------
 # 1. Load environment variables
@@ -103,3 +110,64 @@ def health_check():
         "status": "healthy",
         "application": "Online Support Ticket Management System",
     }
+
+# --------------------------------------------------
+# User registration
+# --------------------------------------------------
+
+@app.post(
+    "/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Authentication"],
+    summary="Register a new user"
+)
+def register_user(
+    user: UserRegister,
+    db: Session = Depends(get_db)
+):
+
+    # bcrypt supports a maximum of 72 password bytes.
+    if len(user.password.encode("utf-8")) > 72:
+        raise HTTPException(
+            status_code=422,
+            detail="Password must not exceed 72 bytes"
+        )
+
+    try:
+        existing_user = crud.get_user_by_email(
+            db,
+            user.email
+        )
+
+        if existing_user:
+            raise HTTPException(
+                status_code=409,
+                detail="Email already registered"
+            )
+
+        new_user = crud.create_user(
+            db,
+            user
+        )
+
+        return new_user
+
+    except HTTPException:
+        raise
+
+    except IntegrityError:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=409,
+            detail="Email already registered"
+        )
+
+    except SQLAlchemyError:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="A database error occurred"
+        )
