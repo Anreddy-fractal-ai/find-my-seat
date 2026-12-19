@@ -169,8 +169,13 @@ These are the positive captures currently present. Click an image to open its fu
 | --- | --- |
 | P01 - User registration | [![P01 registration](Submission/Swagger_Screenshots/Positive/P01_UserRegistration.png)](Submission/Swagger_Screenshots/Positive/P01_UserRegistration.png) |
 | P02 - User login | [![P02 login](Submission/Swagger_Screenshots/Positive/P02_UserLogin.png)](Submission/Swagger_Screenshots/Positive/P02_UserLogin.png) |
+| P03 - User dashboard | [![P03 user dashboard](Submission/Swagger_Screenshots/Positive/P03_UserDashboard.png)](Submission/Swagger_Screenshots/Positive/P03_UserDashboard.png) |
 | P04 - Create ticket | [![P04 ticket creation](Submission/Swagger_Screenshots/Positive/P04_CreateSupportTicket.png)](Submission/Swagger_Screenshots/Positive/P04_CreateSupportTicket.png) |
 | P05 - List own tickets | [![P05 own tickets](Submission/Swagger_Screenshots/Positive/P05_RetrieveOwnTickets.png)](Submission/Swagger_Screenshots/Positive/P05_RetrieveOwnTickets.png) |
+| P06 - Retrieve own ticket details | [![P06 ticket details](Submission/Swagger_Screenshots/Positive/P06_GetOwnTicketDetails.png)](Submission/Swagger_Screenshots/Positive/P06_GetOwnTicketDetails.png) |
+| P07 - Full ticket update with PUT | [![P07 PUT update](Submission/Swagger_Screenshots/Positive/P07_PutUpdateOwnTicket.png)](Submission/Swagger_Screenshots/Positive/P07_PutUpdateOwnTicket.png) |
+| P08 - Partial ticket update with PATCH | [![P08 PATCH update](Submission/Swagger_Screenshots/Positive/P08_PatchOwnTicket.png)](Submission/Swagger_Screenshots/Positive/P08_PatchOwnTicket.png) |
+| P09 - Delete own ticket | [![P09 own ticket deletion](Submission/Swagger_Screenshots/Positive/P09_DeleteOwnTicket.png)](Submission/Swagger_Screenshots/Positive/P09_DeleteOwnTicket.png) |
 | P10 - User logout | [![P10 logout](Submission/Swagger_Screenshots/Positive/P10_UserLogout.png)](Submission/Swagger_Screenshots/Positive/P10_UserLogout.png) |
 | P10 - Second logout capture | [![P10 logout second capture](Submission/Swagger_Screenshots/Positive/P10_UserLogout_SecondCapture.png)](Submission/Swagger_Screenshots/Positive/P10_UserLogout_SecondCapture.png) |
 | P11 - Administrator login | [![P11 admin login](Submission/Swagger_Screenshots/Positive/P11_AdminLogin.png)](Submission/Swagger_Screenshots/Positive/P11_AdminLogin.png) |
@@ -181,7 +186,7 @@ These are the positive captures currently present. Click an image to open its fu
 | P16 - Administrator updates priority | [![P16 admin priority update](Submission/Swagger_Screenshots/Positive/P16_AdminUpdateTicketPriority.png)](Submission/Swagger_Screenshots/Positive/P16_AdminUpdateTicketPriority.png) |
 | P17 - Administrator deletes ticket | [![P17 admin delete](Submission/Swagger_Screenshots/Positive/P17_AdminDeleteTicket.png)](Submission/Swagger_Screenshots/Positive/P17_AdminDeleteTicket.png) |
 
-**Positive captures still needed:** P03 (user dashboard), P06 (individual ticket), P07 (PUT), P08 (PATCH), and P09 (user deletes own ticket).
+Positive scenario screenshots P01-P17 are present. P10 has two captures.
 
 ### Negative Scenario Captures
 
@@ -193,12 +198,21 @@ These are the positive captures currently present. Click an image to open its fu
 | N03 - Missing registration fields | [![N03 missing registration fields](Submission/Swagger_Screenshots/Negative/N03_MissingRegistrationFields.png)](Submission/Swagger_Screenshots/Negative/N03_MissingRegistrationFields.png) |
 | N04 - Invalid login credentials | [![N04 invalid credentials](Submission/Swagger_Screenshots/Negative/N04_InvalidLoginCredentials.png)](Submission/Swagger_Screenshots/Negative/N04_InvalidLoginCredentials.png) |
 | N05 - Unknown email login | [![N05 unknown email](Submission/Swagger_Screenshots/Negative/N05_UnregisteredEmailLogin.png)](Submission/Swagger_Screenshots/Negative/N05_UnregisteredEmailLogin.png) |
+| N06 - Unauthenticated dashboard access | [![N06 unauthenticated dashboard](Submission/Swagger_Screenshots/Negative/N06_UnauthenticatedUserDashboard.png)](Submission/Swagger_Screenshots/Negative/N06_UnauthenticatedUserDashboard.png) |
 | N07 - User attempts admin dashboard | [![N07 forbidden admin dashboard](Submission/Swagger_Screenshots/Negative/N07_UserAccessAdminDashboard.png)](Submission/Swagger_Screenshots/Negative/N07_UserAccessAdminDashboard.png) |
+| N08 - User attempts another user's ticket | [![N08 cross-user ticket access](Submission/Swagger_Screenshots/Negative/N08_OtherUsersTicketAccess.png)](Submission/Swagger_Screenshots/Negative/N08_OtherUsersTicketAccess.png) |
+| N09 - Create ticket without title | [![N09 missing title](Submission/Swagger_Screenshots/Negative/N09_CreateMissingTitle.png)](Submission/Swagger_Screenshots/Negative/N09_CreateMissingTitle.png) |
+| N10 - Create ticket with empty description | [![N10 empty description](Submission/Swagger_Screenshots/Negative/N10_CreateEmptyDescription.png)](Submission/Swagger_Screenshots/Negative/N10_CreateEmptyDescription.png) |
+| N11 - Create ticket with invalid priority | [![N11 invalid priority](Submission/Swagger_Screenshots/Negative/N11_CreateInvalidPriority.png)](Submission/Swagger_Screenshots/Negative/N11_CreateInvalidPriority.png) |
+| N12 - Retrieve nonexistent ticket | [![N12 missing ticket](Submission/Swagger_Screenshots/Negative/N12_GetNonexistentTicket.png)](Submission/Swagger_Screenshots/Negative/N12_GetNonexistentTicket.png) |
+| N13 - Update nonexistent ticket | [![N13 update missing ticket](Submission/Swagger_Screenshots/Negative/N13_PutNonexistentTicket.png)](Submission/Swagger_Screenshots/Negative/N13_PutNonexistentTicket.png) |
+| N14 - Delete nonexistent ticket | [![N14 delete missing ticket](Submission/Swagger_Screenshots/Negative/N14_DeleteNonexistentTicket.png)](Submission/Swagger_Screenshots/Negative/N14_DeleteNonexistentTicket.png) |
+| N15 - Update with invalid category | [![N15 invalid category](Submission/Swagger_Screenshots/Negative/N15_PutInvalidCategory.png)](Submission/Swagger_Screenshots/Negative/N15_PutInvalidCategory.png) |
 | N16 - Protected request after logout | [![N16 protected request after logout](Submission/Swagger_Screenshots/Negative/N16_ProtectedRequestAfterLogout.png)](Submission/Swagger_Screenshots/Negative/N16_ProtectedRequestAfterLogout.png) |
 | N17 - User attempts admin ticket update | [![N17 forbidden admin ticket update](Submission/Swagger_Screenshots/Negative/N17_UserAdminTicketUpdateForbidden.png)](Submission/Swagger_Screenshots/Negative/N17_UserAdminTicketUpdateForbidden.png) |
 | N18 - Public registration attempts admin role | [![N18 public admin role assignment](Submission/Swagger_Screenshots/Negative/N18_PublicAdminRoleAssignment.png)](Submission/Swagger_Screenshots/Negative/N18_PublicAdminRoleAssignment.png) |
 
-**Negative captures still needed:** N06 (unauthenticated dashboard), N08 (another user's ticket), and N09-N15 (invalid ticket create/update data and not-found operations).
+Negative scenario screenshots N01-N18 are present. N02 has two captures.
 
 ### Exception and Supporting Evidence
 
@@ -222,4 +236,4 @@ Beyond the core assignment scenarios, this project includes:
 
 ## Evidence Status
 
-The repository includes implementation and test evidence for the features described above, but the Swagger screenshot set is not yet complete for every mandatory P01-P17 and N01-N18 scenario. The missing screenshot IDs are listed in the sections above. The exception screenshots are Pytest evidence, as intended by the assignment; they are not Swagger captures.
+The Swagger screenshot folders now contain captures for all mandatory positive P01-P17 and negative N01-N18 scenarios. The exception screenshots are Pytest evidence, as intended by the assignment; they are not Swagger captures.
