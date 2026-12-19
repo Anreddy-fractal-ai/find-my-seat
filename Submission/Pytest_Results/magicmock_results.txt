@@ -1,0 +1,22 @@
+============================= test session starts ==============================
+platform linux -- Python 3.8.10, pytest-8.3.5, pluggy-1.5.0 -- /home/labuser/find-my-seat/venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/labuser/find-my-seat
+plugins: anyio-3.7.1
+collecting ... collected 4 items
+
+tests/test_mocking.py::test_mock_get_success PASSED                      [ 25%]
+tests/test_mocking.py::test_mock_get_not_found PASSED                    [ 50%]
+tests/test_mocking.py::test_mock_post_creation PASSED                    [ 75%]
+tests/test_mocking.py::test_mock_exception PASSED                        [100%]
+
+=============================== warnings summary ===============================
+tests/test_mocking.py::test_mock_get_success
+tests/test_mocking.py::test_mock_get_not_found
+tests/test_mocking.py::test_mock_post_creation
+tests/test_mocking.py::test_mock_exception
+  /home/labuser/find-my-seat/venv/lib/python3.8/site-packages/httpx/_client.py:690: DeprecationWarning: The 'app' shortcut is now deprecated. Use the explicit style 'transport=WSGITransport(app=...)' instead.
+    warnings.warn(message, DeprecationWarning)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 4 passed, 4 warnings in 2.70s =========================

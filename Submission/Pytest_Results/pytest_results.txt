@@ -1,0 +1,38 @@
+============================= test session starts ==============================
+platform linux -- Python 3.8.10, pytest-8.3.5, pluggy-1.5.0 -- /home/labuser/find-my-seat/venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/labuser/find-my-seat
+plugins: anyio-3.7.1
+collecting ... collected 21 items
+
+tests/test_cache.py::test_cache_miss_and_set PASSED                      [  4%]
+tests/test_cache.py::test_cache_hit PASSED                               [  9%]
+tests/test_cache.py::test_cache_expiry PASSED                            [ 14%]
+tests/test_cache.py::test_cache_invalidation PASSED                      [ 19%]
+tests/test_cache.py::test_cache_user_isolation PASSED                    [ 23%]
+tests/test_cache.py::test_cache_data_protection PASSED                   [ 28%]
+tests/test_cache.py::test_cache_invalidation_after_creation PASSED       [ 33%]
+tests/test_cache.py::test_cache_invalidation_after_patch PASSED          [ 38%]
+tests/test_cache.py::test_cache_invalidation_after_delete PASSED         [ 42%]
+tests/test_exceptions.py::test_application_home PASSED                   [ 47%]
+tests/test_exceptions.py::test_health_check PASSED                       [ 52%]
+tests/test_exceptions.py::test_e01_database_failure_during_creation PASSED [ 57%]
+tests/test_exceptions.py::test_e02_database_failure_during_retrieval PASSED [ 61%]
+tests/test_exceptions.py::test_e03_unexpected_exception_during_update PASSED [ 66%]
+tests/test_exceptions.py::test_e04_unexpected_exception_during_deletion PASSED [ 71%]
+tests/test_exceptions.py::test_e05_mocked_dependency_exception PASSED    [ 76%]
+tests/test_exceptions.py::test_e06_database_dependency_failure PASSED    [ 80%]
+tests/test_mocking.py::test_mock_get_success PASSED                      [ 85%]
+tests/test_mocking.py::test_mock_get_not_found PASSED                    [ 90%]
+tests/test_mocking.py::test_mock_post_creation PASSED                    [ 95%]
+tests/test_mocking.py::test_mock_exception PASSED                        [100%]
+
+=============================== warnings summary ===============================
+tests/test_cache.py: 3 warnings
+tests/test_exceptions.py: 8 warnings
+tests/test_mocking.py: 4 warnings
+  /home/labuser/find-my-seat/venv/lib/python3.8/site-packages/httpx/_client.py:690: DeprecationWarning: The 'app' shortcut is now deprecated. Use the explicit style 'transport=WSGITransport(app=...)' instead.
+    warnings.warn(message, DeprecationWarning)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 21 passed, 15 warnings in 8.74s ========================

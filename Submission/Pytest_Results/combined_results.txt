@@ -1,0 +1,28 @@
+============================= test session starts ==============================
+platform linux -- Python 3.8.10, pytest-8.3.5, pluggy-1.5.0 -- /home/labuser/find-my-seat/venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/labuser/find-my-seat
+plugins: anyio-3.7.1
+collecting ... collected 12 items
+
+tests/test_exceptions.py::test_application_home PASSED                   [  8%]
+tests/test_exceptions.py::test_health_check PASSED                       [ 16%]
+tests/test_exceptions.py::test_e01_database_failure_during_creation PASSED [ 25%]
+tests/test_exceptions.py::test_e02_database_failure_during_retrieval PASSED [ 33%]
+tests/test_exceptions.py::test_e03_unexpected_exception_during_update PASSED [ 41%]
+tests/test_exceptions.py::test_e04_unexpected_exception_during_deletion PASSED [ 50%]
+tests/test_exceptions.py::test_e05_mocked_dependency_exception PASSED    [ 58%]
+tests/test_exceptions.py::test_e06_database_dependency_failure PASSED    [ 66%]
+tests/test_mocking.py::test_mock_get_success PASSED                      [ 75%]
+tests/test_mocking.py::test_mock_get_not_found PASSED                    [ 83%]
+tests/test_mocking.py::test_mock_post_creation PASSED                    [ 91%]
+tests/test_mocking.py::test_mock_exception PASSED                        [100%]
+
+=============================== warnings summary ===============================
+tests/test_exceptions.py: 8 warnings
+tests/test_mocking.py: 4 warnings
+  /home/labuser/find-my-seat/venv/lib/python3.8/site-packages/httpx/_client.py:690: DeprecationWarning: The 'app' shortcut is now deprecated. Use the explicit style 'transport=WSGITransport(app=...)' instead.
+    warnings.warn(message, DeprecationWarning)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 12 passed, 12 warnings in 6.68s ========================
