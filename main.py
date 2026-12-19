@@ -24,6 +24,15 @@ from auth import (
     require_admin,
 )
 
+from typing import List
+
+from schemas import (
+    TicketCreate,
+    TicketUpdate,
+    TicketPatch,
+    TicketResponse,
+)
+
 # --------------------------------------------------
 # 1. Load environment variables
 # --------------------------------------------------
@@ -263,3 +272,197 @@ def get_my_profile(
 ):
 
     return current_user
+
+
+# --------------------------------------------------
+# Ticket ownership verification
+# --------------------------------------------------
+
+def get_accessible_ticket(
+    db: Session,
+    ticket_id: int,
+    current_user: models.User
+):
+
+    ticket = crud.get_ticket_by_id(
+        db,
+        ticket_id
+    )
+
+    if ticket is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Ticket not found"
+        )
+
+    if (
+        current_user.role != "admin"
+        and ticket.user_id != current_user.id
+    ):
+        raise HTTPException(
+            status_code=404,
+            detail="Ticket not found"
+        )
+
+    return ticket
+
+@app.post(
+    "/tickets",
+    response_model=TicketResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Support Tickets"],
+    summary="Create a support ticket"
+)
+def create_support_ticket(
+    ticket: TicketCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_normal_user)
+):
+
+    return crud.create_ticket(
+        db,
+        ticket,
+        current_user.id
+    )
+
+@app.get(
+    "/tickets",
+    response_model=List[TicketResponse],
+    tags=["Support Tickets"],
+    summary="Retrieve personal support tickets"
+)
+def list_support_tickets(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+
+    return crud.get_user_tickets(
+        db,
+        current_user.id
+    )
+
+@app.get(
+    "/tickets/{ticket_id}",
+    response_model=TicketResponse,
+    tags=["Support Tickets"],
+    summary="Retrieve an individual ticket"
+)
+def get_support_ticket(
+    ticket_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+
+    return get_accessible_ticket(
+        db,
+        ticket_id,
+        current_user
+    )
+@app.put(
+    "/tickets/{ticket_id}",
+    response_model=TicketResponse,
+    tags=["Support Tickets"],
+    summary="Update an entire ticket"
+)
+def put_support_ticket(
+    ticket_id: int,
+    ticket_data: TicketUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+
+    ticket = get_accessible_ticket(
+        db,
+        ticket_id,
+        current_user
+    )
+
+    return crud.update_ticket(
+        db,
+        ticket,
+        ticket_data.model_dump()
+    )
+@app.patch(
+    "/tickets/{ticket_id}",
+    response_model=TicketResponse,
+    tags=["Support Tickets"],
+    summary="Partially update a ticket"
+)
+def patch_support_ticket(
+    ticket_id: int,
+    ticket_data: TicketPatch,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+
+    ticket = get_accessible_ticket(
+        db,
+        ticket_id,
+        current_user
+    )
+
+    update_data = ticket_data.model_dump(
+        exclude_unset=True
+    )
+
+    return crud.update_ticket(
+        db,
+        ticket,
+        update_data
+    )
+
+@app.delete(
+    "/tickets/{ticket_id}",
+    status_code=status.HTTP_200_OK,
+    tags=["Support Tickets"],
+    summary="Delete a support ticket"
+)
+def delete_support_ticket(
+    ticket_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+
+    ticket = get_accessible_ticket(
+        db,
+        ticket_id,
+        current_user
+    )
+
+    crud.delete_ticket(
+        db,
+        ticket
+    )
+
+    return {
+        "message": "Ticket deleted successfully"
+    }
+
+@app.delete(
+    "/tickets/{ticket_id}",
+    status_code=status.HTTP_200_OK,
+    tags=["Support Tickets"],
+    summary="Delete a support ticket"
+)
+def delete_support_ticket(
+    ticket_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+
+    ticket = get_accessible_ticket(
+        db,
+        ticket_id,
+        current_user
+    )
+
+    crud.delete_ticket(
+        db,
+        ticket
+    )
+
+    return {
+        "message": "Ticket deleted successfully"
+    }
+
+

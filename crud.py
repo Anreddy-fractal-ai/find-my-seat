@@ -41,3 +41,88 @@ def create_user(
         raise
 
     return new_user
+
+# ==================================================
+# SUPPORT TICKET CRUD OPERATIONS
+# ==================================================
+
+
+def create_ticket(
+    db: Session,
+    ticket: schemas.TicketCreate,
+    user_id: int
+):
+    new_ticket = models.SupportTicket(
+        **ticket.model_dump(),
+        user_id=user_id
+    )
+
+    db.add(new_ticket)
+
+    try:
+        db.commit()
+        db.refresh(new_ticket)
+
+    except Exception:
+        db.rollback()
+        raise
+
+    return new_ticket
+
+
+def get_user_tickets(
+    db: Session,
+    user_id: int
+):
+    return (
+        db.query(models.SupportTicket)
+        .filter(models.SupportTicket.user_id == user_id)
+        .order_by(models.SupportTicket.id.desc())
+        .all()
+    )
+
+
+def get_ticket_by_id(
+    db: Session,
+    ticket_id: int
+):
+    return (
+        db.query(models.SupportTicket)
+        .filter(models.SupportTicket.id == ticket_id)
+        .first()
+    )
+
+
+def update_ticket(
+    db: Session,
+    ticket: models.SupportTicket,
+    update_data: dict
+):
+    for field, value in update_data.items():
+        setattr(ticket, field, value)
+
+    try:
+        db.commit()
+        db.refresh(ticket)
+
+    except Exception:
+        db.rollback()
+        raise
+
+    return ticket
+
+
+def delete_ticket(
+    db: Session,
+    ticket: models.SupportTicket
+):
+    db.delete(ticket)
+
+    try:
+        db.commit()
+
+    except Exception:
+        db.rollback()
+        raise
+
+    return True
